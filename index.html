@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4e89">
+<title>Mükerrer Kontrol</title>
+<style>
+  :root{
+    --bg:#faf8f3; --kart:#fff; --cizgi:#e2ddd2; --metin:#2b2b28; --soluk:#7a7568;
+    --yesil:#1f7a4d; --yesilBg:#e8f5ee;
+    --kirmizi:#b3261e; --kirmiziBg:#fdecea;
+    --sari:#8a6100; --sariBg:#fff6e0;
+    --mavi:#1d4e89; --maviBg:#e9f0f9;
+    --mor:#5b3a8c; --morBg:#f2edf8;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--metin);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:16px}
+  body{padding:8px 10px 80px}
+  input,button{font-family:inherit;font-size:16px}
+  [hidden]{display:none !important}
+
+  .ust{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .ust h1{font-size:13px;margin:0;color:var(--soluk);font-weight:700;letter-spacing:.5px;flex:1}
+  #durum{font-size:11px;color:var(--soluk);white-space:nowrap}
+  #durum.ok::before{content:"●";color:var(--yesil);margin-right:3px}
+  #durum.hata::before{content:"●";color:var(--kirmizi);margin-right:3px}
+  #operator{width:110px;padding:7px 9px;border:1px solid var(--cizgi);border-radius:7px;
+            background:#fff;font-size:14px}
+
+  /* ---- KAMERA ---- */
+  .kamera{position:relative;width:100%;aspect-ratio:4/3;max-height:46vh;background:#111;
+          border-radius:12px;overflow:hidden}
+  .kamera video,.kamera img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .kamera img{z-index:2}
+  .cerceve{position:absolute;left:20%;width:60%;top:37.5%;height:25%;z-index:3;
+           border:3px solid #fff;border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+  .cerceve span{position:absolute;top:-26px;left:0;right:0;text-align:center;color:#fff;
+                font-size:13px;font-weight:700;text-shadow:0 1px 3px #000}
+  #kamMesaj{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;
+            text-align:center;padding:16px;color:#fff;font-size:14px;line-height:1.45;background:#111}
+  #kamMesaj button{margin-top:10px;padding:10px 16px;border:0;border-radius:8px;
+                   background:#fff;color:#111;font-weight:700}
+  .hap{position:absolute;top:8px;right:8px;z-index:5;padding:7px 12px;border-radius:20px;
+       border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-weight:700;font-size:13px}
+  .hap.acik{background:var(--mor);border-color:var(--mor)}
+  #deklansor{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;
+             width:72px;height:72px;border-radius:50%;border:5px solid #fff;
+             background:rgba(255,255,255,.35);font-size:0}
+  #deklansor:active{background:#fff}
+  #deklansor.sayfaModu{border-color:#ffd54a;background:rgba(255,213,74,.45)}
+  #tekrar{position:absolute;top:8px;left:8px;z-index:5;padding:7px 12px;border-radius:20px;
+          border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-weight:700;font-size:13px}
+  #ocrDurum{font-size:13px;color:var(--soluk);margin:6px 2px 0;min-height:18px}
+  #ocrDurum.hata{color:var(--kirmizi)}
+  #ocrDurum.tamam{color:var(--yesil)}
+
+  /* ---- FORM ---- */
+  .form{background:var(--kart);border:2px solid var(--mavi);border-radius:12px;padding:10px;margin-top:6px}
+  .form label{display:block;font-size:12px;color:var(--soluk);margin:7px 0 3px;font-weight:600}
+  .form label:first-child{margin-top:0}
+  .form input{width:100%;padding:11px;border:1px solid var(--cizgi);border-radius:8px;
+              background:#fff;font-size:17px}
+  .form input:focus{outline:2px solid var(--mavi);border-color:var(--mavi)}
+  .sayfaSatir{display:flex;gap:7px}
+  #sayfa{flex:1;font-size:26px;font-weight:700;letter-spacing:1px;padding:9px 12px}
+  #sayfaFoto{flex:0 0 64px;border:1px solid var(--cizgi);border-radius:8px;background:#fff;font-size:22px}
+  #sayfaFoto.acik{background:#ffd54a;border-color:#c9a400}
+  .ikili{display:flex;gap:8px}
+  .ikili > div:first-child{flex:1}
+  .ikili > div:last-child{flex:0 0 96px}
+  .altSatir{display:flex;gap:7px;margin-top:10px}
+  #ara{flex:1;padding:15px;border:0;border-radius:9px;background:var(--mavi);
+       color:#fff;font-weight:700;letter-spacing:.3px}
+  #ara:disabled{opacity:.55}
+  #temizle{flex:0 0 96px;padding:15px;border:0;border-radius:9px;background:#6b6659;color:#fff;font-weight:600}
+
+  /* ---- SONUC ---- */
+  #bekle{display:none;text-align:center;color:var(--soluk);padding:12px;font-size:14px}
+  .sonuc{border-radius:12px;padding:13px;margin-top:11px;border:2px solid}
+  .sonuc .baslik{font-size:23px;font-weight:800;letter-spacing:.5px;margin-bottom:5px}
+  .MUKERRER{background:var(--kirmiziBg);border-color:var(--kirmizi);color:var(--kirmizi)}
+  .YENI{background:var(--yesilBg);border-color:var(--yesil);color:var(--yesil)}
+  .SUPHE,.TEYIT{background:var(--sariBg);border-color:var(--sari);color:var(--sari)}
+  .EKSIK{background:var(--maviBg);border-color:var(--mavi);color:var(--mavi)}
+  .ARAPCA{background:var(--morBg);border-color:var(--mor);color:var(--mor)}
+  .sonuc .icerik{color:var(--metin);font-size:15px;line-height:1.45}
+  .aday{background:#fff;border:1px solid var(--cizgi);border-radius:8px;padding:8px;margin-top:6px;font-size:14px}
+  .aday b{display:block;font-weight:600;margin-bottom:2px}
+  .aday small{color:var(--soluk)}
+  .dugmeler{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
+  .dugmeler button{flex:1;min-width:110px;padding:16px 8px;border:0;border-radius:10px;
+                   color:#fff;font-weight:700;font-size:15px}
+  .bYesil{background:var(--yesil)} .bKirmizi{background:var(--kirmizi)}
+  .bSari{background:var(--sari)}   .bGri{background:#6b6659}
+
+  #gecmis{margin-top:14px}
+  #gecmis div{font-size:13px;padding:7px 9px;border-left:3px solid var(--cizgi);
+              background:#fff;margin-bottom:5px;border-radius:0 6px 6px 0}
+  .gM{border-left-color:var(--kirmizi) !important} .gY{border-left-color:var(--yesil) !important}
+  .gT{border-left-color:var(--sari) !important}
+
+  #kurulum{background:#fff;border:2px solid var(--kirmizi);border-radius:12px;padding:16px;
+           margin-top:20px;line-height:1.5}
+  .alt{margin-top:20px;text-align:center;font-size:12px;color:var(--soluk)}
+  .alt a{color:var(--soluk)}
+  [dir=auto]{unicode-bidi:plaintext}
+</style>
+</head>
+<body>
+
+<div class="ust">
+  <h1>MÜKERRER KONTROL</h1>
+  <span id="durum">bağlanıyor…</span>
+  <input type="text" id="operator" placeholder="Operatör" autocomplete="off">
+</div>
+
+<div id="kurulum" hidden>
+  <b>Bu telefon henüz kurulmamış.</b><br>
+  Yöneticiden <b>kurulum linkini</b> isteyin ve o linki bu telefonda bir kez açın.
+  Sonra bu ekran kendini hatırlar.
+</div>
+
+<div id="uygulama" hidden>
+  <div class="kamera" id="kamera">
+    <video id="video" playsinline muted autoplay></video>
+    <img id="dondur" alt="" hidden>
+    <div class="cerceve" id="cerceve" hidden><span>sayfa numarasını çerçeveye alın</span></div>
+    <button id="tekrar" hidden>&#8634; yeniden çek</button>
+    <button class="hap" id="arapca">Arapça</button>
+    <button id="deklansor" aria-label="Çek">Çek</button>
+    <div id="kamMesaj" hidden></div>
+  </div>
+  <div id="ocrDurum"></div>
+
+  <div class="form">
+    <label for="sayfa">Sayfa sayısı</label>
+    <div class="sayfaSatir">
+      <input type="text" id="sayfa" inputmode="numeric" enterkeyhint="search" autocomplete="off"
+             placeholder="304">
+      <button id="sayfaFoto" title="Sayfa numarasını kamerayla oku">&#128247;#</button>
+    </div>
+    <label for="ad">Eser adı</label>
+    <input type="text" id="ad" dir="auto" autocomplete="off" enterkeyhint="search"
+           placeholder="kapaktan otomatik gelir">
+    <div class="ikili">
+      <div><label for="yazar">Yazar</label>
+        <input type="text" id="yazar" dir="auto" autocomplete="off" enterkeyhint="search"></div>
+      <div><label for="yil">Yıl</label>
+        <input type="text" id="yil" inputmode="numeric" autocomplete="off" enterkeyhint="search"></div>
+    </div>
+    <div class="altSatir">
+      <button id="ara">ARA</button>
+      <button id="temizle">TEMİZLE</button>
+    </div>
+  </div>
+
+  <div id="bekle"></div>
+  <div id="sonuc"></div>
+  <div id="gecmis"></div>
+  <div class="alt"><a href="#" id="sifirlaKurulum">kurulumu sıfırla</a></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+
+/**************************************************************
+ * KURULUM: linkteki #kur=... bir kez okunur, telefonda saklanir
+ **************************************************************/
+var ayar = null;
+
+function b64Coz(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  var bin = atob(s), bayt = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bayt[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bayt);
+}
+
+function ayarYukle() {
+  var m = location.hash.match(/kur=([A-Za-z0-9_\-=]+)/);
+  if (m) {
+    try {
+      var a = JSON.parse(b64Coz(m[1]));
+      if (a && a.u && a.s) localStorage.setItem('mk_ayar', JSON.stringify(a));
+    } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  try { ayar = JSON.parse(localStorage.getItem('mk_ayar') || 'null'); } catch (e) { ayar = null; }
+}
+
+/** Sunucuya (Apps Script) istek. text/plain gonderilir: tarayici on-kontrol yapmaz. */
+function api(islem, veri) {
+  var ctrl = new AbortController();
+  var zaman = setTimeout(function () { ctrl.abort(); }, 30000);
+  var govde = Object.assign({ islem: islem, sifre: ayar.s }, veri || {});
+  return fetch(ayar.u, { method: 'POST', body: JSON.stringify(govde), signal: ctrl.signal })
+    .then(function (r) { return r.json(); })
+    .finally(function () { clearTimeout(zaman); });
+}
+
+function durumYaz(sinif, metin) { var d = $('durum'); d.className = sinif; d.textContent = metin; }
+
+/**************************************************************
+ * KAMERA (sayfa icinde canli)
+ **************************************************************/
+var akis = null, kamHazir = false;
+
+function kamMesaj(html) {
+  var el = $('kamMesaj');
+  if (!html) { el.hidden = true; return; }
+  el.innerHTML = '<div>' + html + '</div>'; el.hidden = false;
+}
+
+function kameraAc() {
+  if (akis) return Promise.resolve();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    kamMesaj('Bu tarayıcı kamerayı desteklemiyor.<br>Chrome veya Safari ile açın.');
+    return Promise.resolve();
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+  }).then(function (s) {
+    akis = s;
+    var v = $('video');
+    v.srcObject = s;
+    return v.play().then(function () { kamHazir = true; kamMesaj(''); });
+  }).catch(function (e) {
+    kamHazir = false;
+    kamMesaj('Kamera açılamadı (' + kacir(e.name) + ').<br>' +
+      'Tarayıcının adres çubuğundaki kilit / ayarlar simgesinden <b>Kamera: İzin ver</b> yapın.' +
+      '<br><button onclick="kameraAc()">TEKRAR DENE</button>');
+  });
+}
+
+function kameraKapat() {
+  if (akis) akis.getTracks().forEach(function (t) { t.stop(); });
+  akis = null; kamHazir = false;
+}
+
+/* Arka plana gecince kamerayi kapat (pil), donunce ac */
+document.addEventListener('visibilitychange', function () {
+  if (!ayar) return;
+  if (document.hidden) kameraKapat(); else kameraAc();
+});
+
+/** Ekranda GORUNEN alani (object-fit: cover) piksel olarak hesaplar */
+function gorunenAlan() {
+  var v = $('video'), kutu = $('kamera').getBoundingClientRect();
+  var vw = v.videoWidth, vh = v.videoHeight, A = kutu.width / kutu.height, V = vw / vh;
+  if (V > A) { var w = vh * A; return { x: (vw - w) / 2, y: 0, w: w, h: vh }; }
+  var h = vw / A; return { x: 0, y: (vh - h) / 2, w: vw, h: h };
+}
+
+/** Kameradan bir kare alir; kirp = gorunen alanin oransal parcasi */
+function kare(maxKenar, kirp) {
+  var v = $('video'), g = gorunenAlan();
+  var sx = g.x, sy = g.y, sw = g.w, sh = g.h;
+  if (kirp) { sx += g.w * kirp.x; sy += g.h * kirp.y; sw = g.w * kirp.w; sh = g.h * kirp.h; }
+  var o = Math.min(1, maxKenar / Math.max(sw, sh));
+  var c = document.createElement('canvas');
+  c.width = Math.round(sw * o); c.height = Math.round(sh * o);
+  c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c;
+}
+
+/**************************************************************
+ * OCR - telefonda (Tesseract). Dil dosyasi ilk seferde iner, sonra onbellekte.
+ **************************************************************/
+var isciler = {};
+var DIL_AD = { tur: 'Türkçe', ara: 'Arapça' };
+
+function isci(tur) {
+  if (isciler[tur]) return isciler[tur];
+  var dil = (tur === 'sayi') ? 'tur' : tur;
+  isciler[tur] = Tesseract.createWorker(dil, 1, {
+    logger: function (m) {
+      if (tur !== 'sayi' && /load|initializ/i.test(m.status || '') && m.progress < 1) {
+        ocrYaz((DIL_AD[dil] || dil) + ' okuma hazırlanıyor… %' + Math.round((m.progress || 0) * 100));
+      }
+    }
+  });
+  isciler[tur].catch(function () { delete isciler[tur]; });
+  return isciler[tur];
+}
+
+function ocrYaz(metin, sinif) { var el = $('ocrDurum'); el.className = sinif || ''; el.textContent = metin || ''; }
+
+/**************************************************************
+ * AKIS
+ *  deklansor -> kapak karesi -> OCR arka planda baslar, sayfa kutusuna gecilir
+ *  ARA -> (OCR bitmediyse bekler) -> sunucu: katalogla eslestir + ara -> karar
+ **************************************************************/
+var arapca = false, sayfaModu = false;
+var kapakIs = null, kapakKullanildi = false, elle = false, cekimNo = 0;
+var sonSonuc = null, calisiyor = false;
+
+$('deklansor').onclick = function () {
+  if (!kamHazir) { kameraAc(); return; }
+  if (sayfaModu) { sayfaNoCek(); return; }
+  kapakCek(null);
+};
+$('tekrar').onclick = function () { kapakSifirla(); };
+$('dondur').onclick = function () { kapakSifirla(); };
+
+$('arapca').onclick = function () {
+  arapca = !arapca;
+  this.classList.toggle('acik', arapca);
+  this.textContent = arapca ? 'Arapça ✓' : 'Arapça';
+  ocrYaz(arapca ? 'Arapça mod: mükerrer kontrolü yapılmaz, kitap doğrudan eklenir.' : '');
+  if (arapca) isci('ara');                       // dil dosyasini simdiden indir
+  if (kapakIs && sonKapakKaresi) kapakCek(sonKapakKaresi);   // ayni kapagi yeni dille oku
+};
+
+function sayfaModuAyarla(acik) {
+  sayfaModu = acik;
+  $('sayfaFoto').classList.toggle('acik', acik);
+  $('cerceve').hidden = !acik;
+  $('deklansor').classList.toggle('sayfaModu', acik);
+  if (acik) { $('dondur').hidden = true; window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  else if (kapakIs) $('dondur').hidden = false;
+}
+$('sayfaFoto').onclick = function () { sayfaModuAyarla(!sayfaModu); };
+
+var sonKapakKaresi = null;
+
+function kapakCek(hazirKare) {
+  var c = hazirKare || (kamHazir ? kare(1600) : null);
+  if (!c) return;
+  sonKapakKaresi = c;
+  $('dondur').src = c.toDataURL('image/jpeg', 0.7);
+  $('dondur').hidden = false;
+  $('tekrar').hidden = false;
+  $('sonuc').innerHTML = '';
+  if (!$('sayfa').value.trim()) $('sayfa').focus();
+
+  var dil = arapca ? 'ara' : 'tur';
+  var benim = ++cekimNo, bas = Date.now();
+  kapakKullanildi = false; elle = false;
+  ocrYaz('kapak okunuyor…');
+  kapakIs = isci(dil).then(function (w) { return w.recognize(c); }).then(function (sonuc) {
+    if (benim !== cekimNo) return null;
+    var d = sonuc.data;
+    var satirlar = (d.lines || []).map(function (l) {
+      return { t: (l.text || '').trim(), h: Math.round(l.bbox.y1 - l.bbox.y0), c: Math.round(l.confidence) };
+    }).filter(function (x) { return x.t; });
+    ocrYaz('kapak okundu ✓  (' + ((Date.now() - bas) / 1000).toFixed(1) + ' sn)', 'tamam');
+    return { metin: d.text || '', satirlar: satirlar };
+  }).catch(function (e) {
+    if (benim === cekimNo) ocrYaz('kapak okunamadı: ' + (e && e.message || e) + ' — adı elle yazabilirsiniz', 'hata');
+    return null;
+  });
+}
+
+function kapakSifirla() {
+  cekimNo++;
+  kapakIs = null; kapakKullanildi = false; sonKapakKaresi = null;
+  $('dondur').hidden = true; $('dondur').removeAttribute('src');
+  $('tekrar').hidden = true;
+  ocrYaz(arapca ? 'Arapça mod: mükerrer kontrolü yapılmaz, kitap doğrudan eklenir.' : '');
+}
+
+function sayfaNoCek() {
+  if (!kamHazir) return;
+  var c = kare(1000, { x: 0.2, y: 0.375, w: 0.6, h: 0.25 });   // ekrandaki cerceve
+  sayfaModuAyarla(false);
+  ocrYaz('sayfa numarası okunuyor…');
+  sayfaNoOku(c).then(function (n) {
+    if (n) { $('sayfa').value = n; ocrYaz('sayfa numarası: ' + n + ' ✓  (yanlışsa düzeltin)', 'tamam'); }
+    else ocrYaz('sayfa numarası okunamadı — elle yazın', 'hata');
+  }).catch(function () { ocrYaz('sayfa numarası okunamadı — elle yazın', 'hata'); });
+}
+
+/** Resmi olcekler (Tesseract cok buyuk / cok kucuk yazida sasirabiliyor) */
+function olcekle(c, o) {
+  if (o === 1) return c;
+  var k = document.createElement('canvas');
+  k.width = Math.max(1, Math.round(c.width * o)); k.height = Math.max(1, Math.round(c.height * o));
+  k.getContext('2d').drawImage(c, 0, 0, k.width, k.height);
+  return k;
+}
+
+/** OCR sonucundan en olasi sayfa numarasi:
+ *  satirda tek basina duran sayi > buyuk yazili sayi; yila benzeyen sayi (1400-2100) geriye. */
+function sayfaNoSec(data) {
+  var adaylar = [];
+  (data.lines || []).forEach(function (satir) {
+    var satirMetni = (satir.text || '').replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü]/g, '');
+    (satir.words || []).forEach(function (w) {
+      var t = (w.text || '').replace(/[^0-9]/g, '');
+      if (!/^\d{1,4}$/.test(t) || +t < 1 || (w.text || '').replace(/[^A-Za-zÇĞİÖŞÜçğıöşü]/g, '').length) return;
+      var n = +t, puan = (w.bbox.y1 - w.bbox.y0);
+      if (satirMetni === t) puan += 1000;          // satirda yalniz
+      if (n >= 1400 && n <= 2100) puan -= 2000;    // yil olabilir
+      adaylar.push({ n: n, p: puan });
+    });
+  });
+  adaylar.sort(function (a, b) { return b.p - a.p; });
+  return adaylar.length ? adaylar[0] : null;
+}
+
+/** Birkac olcek / modda okur, sonuclar oylanir:
+ *  en cok tekrarlanan (yila benzemeyen) sayi kazanir; esitlikte puani yuksek olan. */
+function sayfaNoOku(c) {
+  var denemeler = [
+    { o: 1,   psm: '11' }, { o: 0.5, psm: '11' },
+    { o: 1,   psm: '7'  }, { o: 0.5, psm: '7'  }, { o: 0.35, psm: '11' }
+  ];
+  return isci('sayi').then(function (w) {
+    var oylar = {}, i = 0;
+    function sonraki() {
+      if (i >= denemeler.length) return null;
+      var d = denemeler[i++];
+      return w.setParameters({ tessedit_pageseg_mode: d.psm, tessedit_char_whitelist: '' })
+        .then(function () { return w.recognize(olcekle(c, d.o)); })
+        .then(function (s) {
+          var a = sayfaNoSec(s.data);
+          if (a) {
+            var o = oylar[a.n] || (oylar[a.n] = { n: a.n, oy: 0, p: -1e9 });
+            o.oy++; if (a.p > o.p) o.p = a.p;
+          }
+          return sonraki();
+        });
+    }
+    return sonraki().then(function () {
+      var liste = Object.keys(oylar).map(function (k) { return oylar[k]; });
+      if (!liste.length) return null;
+      liste.sort(function (a, b) {
+        var ya = a.p < 0 ? 1 : 0, yb = b.p < 0 ? 1 : 0;    // yila benzeyenler sona
+        return (ya - yb) || (b.oy - a.oy) || (b.p - a.p);
+      });
+      return liste[0].n;
+    });
+  });
+}
+
+/* Operator ad/yazar'i kendisi degistirirse artik onun yazdigi aranir */
+['ad', 'yazar'].forEach(function (id) {
+  $(id).addEventListener('input', function () { elle = true; });
+});
+['sayfa', 'ad', 'yazar', 'yil'].forEach(function (id) {
+  $(id).addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); this.blur(); araBas(); }
+  });
+});
+$('ara').onclick = araBas;
+$('temizle').onclick = sifirla;
+
+function bekle(metin) {
+  var b = $('bekle');
+  if (!metin) { b.style.display = 'none'; return; }
+  b.textContent = metin; b.style.display = 'block';
+}
+
+function cevapAl(j) {
+  if (!j || !j.ok) {
+    if (j && j.hata === 'SIFRE') durumYaz('hata', 'şifre hatalı');
+    throw new Error((j && j.mesaj) || 'Sunucu hatası');
+  }
+  return j.sonuc;
+}
+
+function araBas() {
+  if (calisiyor) return;
+  var sayfa = $('sayfa').value.replace(/\D/g, '');
+  var ad = $('ad').value.trim(), yazar = $('yazar').value.trim(), yil = $('yil').value.trim();
+  $('sonuc').innerHTML = '';
+
+  if (!sayfa && !arapca) { $('sayfa').focus(); goster({ durum: 'EKSIK', mesaj: 'Sayfa sayısını yazın.' }); return; }
+
+  var kapaktan = kapakIs && !kapakKullanildi && !elle;
+  if (!kapaktan && !ad) {
+    goster({ durum: 'EKSIK', mesaj: 'Kapağı çekin ya da eser adını yazın.' });
+    return;
+  }
+
+  calisiyor = true; $('ara').disabled = true;
+  var is;
+  if (kapaktan) {
+    bekle('kapak okunuyor…');
+    is = kapakIs.then(function (kv) {
+      if (!kv) throw new Error('Kapak okunamadı. Adı elle yazıp ARA\'ya basın ya da yeniden çekin.');
+      bekle('aranıyor…');
+      return api('kapak', { metin: kv.metin, satirlar: kv.satirlar, sayfa: sayfa, yil: yil, arapca: arapca });
+    }).then(cevapAl).then(function (r) {
+      kapakKullanildi = true;
+      $('ad').value = r.ad || '';
+      $('yazar').value = r.yazar || '';
+      if (r.yil && !$('yil').value) $('yil').value = r.yil;
+      return r;
+    });
+  } else if (arapca) {
+    is = Promise.resolve({ durum: 'ARAPCA', ad: ad, yazar: yazar, yil: yil, sayfa: sayfa || null,
+                           sorgu: ad, adaylar: [], nusha: 0, ham: 'ARAPCA ELLE', kaynak: 'ELLE' });
+  } else {
+    bekle('aranıyor…');
+    is = api('araAlan', { ad: ad, yazar: yazar, yil: yil, sayfa: sayfa }).then(cevapAl);
+  }
+
+  is.then(function (r) { goster(r); })
+    .catch(function (e) {
+      var m = (e && e.name === 'AbortError') ? 'Sunucu cevap vermedi (30 sn). İnterneti kontrol edip tekrar deneyin.'
+            : (e && e.message) || String(e);
+      if (/Failed to fetch|NetworkError|Load failed/i.test(m)) m = 'Bağlantı kurulamadı. İnterneti kontrol edin.';
+      goster({ durum: 'EKSIK', mesaj: m });
+    })
+    .finally(function () { calisiyor = false; $('ara').disabled = false; bekle(''); });
+}
+
+function kacir(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function goster(r) {
+  sonSonuc = r;
+  var baslik = { MUKERRER: 'MÜKERRER', YENI: 'YENİ KAYIT', SUPHE: 'ŞÜPHELİ', TEYIT: 'TEYİT GEREKLİ',
+                 EKSIK: 'EKSİK', ARAPCA: 'ARAPÇA KİTAP' }[r.durum] || r.durum;
+  var h = '<div class="sonuc ' + r.durum + '"><div class="baslik">' + baslik + '</div><div class="icerik">';
+
+  if (r.durum === 'EKSIK') {
+    h += kacir(r.mesaj);
+  } else if (r.durum === 'ARAPCA') {
+    h += '<b dir="auto">' + kacir(r.ad || '(ad yok)') + '</b>' +
+         (r.yazar ? ' — <span dir="auto">' + kacir(r.yazar) + '</span>' : '') +
+         '<br>Mükerrer kontrolü yapılmaz. Ad ve yazarı kontrol edip <b>EKLE</b>\'ye basın.';
+  } else {
+    h += '<b>' + kacir(r.ad || r.sorgu) + '</b>' + (r.yazar ? ' — ' + kacir(r.yazar) : '') +
+         ' — ' + r.sayfa + ' s.';
+    if (r.katalogEslesme)
+      h += '<br>Kapak katalogdaki kayıtla eşleşti (satır ' + r.katalogEslesme.satir + ').';
+    if (r.durum === 'MUKERRER') h += '<br>Listede bu eserden <b>' + r.nusha + ' nüsha</b> var.';
+    if (r.durum === 'TEYIT') h += '<br>Sayfa bilgisi olmayan kayıtlarda benzer ad bulundu — siz karar verin.';
+    if (r.durum === 'SUPHE') h += '<br>Yakın ama kesin değil — kontrol edin.';
+    if (r.durum === 'YENI' && r.kaynak === 'FOTO')
+      h += '<br><small>Ad ve yazar kapaktan okundu; yanlışsa yukarıda düzeltip tekrar ARA\'ya basın.</small>';
+    (r.adaylar || []).forEach(function (a) {
+      h += '<div class="aday"><b>' + kacir(a.ad) + '</b><small>' +
+           (a.yazar ? kacir(a.yazar) + ' · ' : '') +
+           (a.sayfa ? a.sayfa + ' s. · ' : 'sayfa yok · ') +
+           (a.yil ? kacir(a.yil) + ' · ' : '') +
+           '%' + Math.round(a.skor * 100) +
+           (a.koken === 'T' ? ' · bu taramada eklendi' : ' · satır ' + a.satir) + '</small></div>';
+    });
+  }
+  h += '</div><div class="dugmeler">';
+  if (r.durum === 'YENI' || r.durum === 'ARAPCA') {
+    h += '<button class="bYesil" onclick="kaydet(\'YENI\')">EKLE</button>';
+    h += r.durum === 'YENI'
+      ? '<button class="bKirmizi" onclick="kaydet(\'MUKERRER-AYRILDI\')">MÜKERRER · AYIR</button>'
+      : '<button class="bGri" onclick="sifirla()">VAZGEÇ</button>';
+  } else if (r.durum === 'EKSIK') {
+    h += '<button class="bGri" onclick="$(\'sonuc\').innerHTML=\'\'">KAPAT</button>';
+  } else {
+    h += '<button class="bKirmizi" onclick="kaydet(\'MUKERRER-AYRILDI\')">MÜKERRER · AYIR</button>';
+    h += '<button class="bYesil" onclick="kaydet(\'MUKERRER-EKLENDI\')">YİNE DE EKLE</button>';
+    h += '<button class="bSari" onclick="kaydet(\'BEKLEMEDE\')">SONRA BAK</button>';
+  }
+  h += '</div></div>';
+  $('sonuc').innerHTML = h;
+  $('sonuc').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function kaydet(sonuc) {
+  if (calisiyor) return;
+  var r = sonSonuc || {};
+  var en = (r.adaylar && r.adaylar.length) ? r.adaylar[0] : null;
+  var veri = {
+    operator: $('operator').value.trim(),
+    ad: $('ad').value.trim() || r.ad || r.sorgu || '',
+    yazar: $('yazar').value.trim(),
+    yil: $('yil').value.replace(/\D/g, '').substring(0, 4),
+    sayfa: $('sayfa').value.replace(/\D/g, '') || r.sayfa || '',
+    sonuc: sonuc,
+    eslesen: en ? (en.ad + ' (satir ' + en.satir + ')') : '',
+    ham: r.ham || ('ELLE: ' + $('ad').value.trim()),
+    eslesenAd: en ? en.ad : '', eslesenSatir: en ? en.satir : '',
+    nusha: r.nusha || 0
+  };
+  if (!veri.ad) { goster({ durum: 'EKSIK', mesaj: 'Eser adı boş.' }); return; }
+
+  calisiyor = true;
+  $('sonuc').innerHTML = '<div class="sonuc EKSIK"><div class="icerik">kaydediliyor…</div></div>';
+  api('ekle', { veri: veri }).then(function (j) {
+    if (!j || !j.ok) throw new Error((j && j.mesaj) || 'Kaydedilemedi');
+    gecmiseEkle(sonuc, veri.ad, veri.sayfa);
+    calisiyor = false;
+    sifirla();
+  }).catch(function (e) {
+    calisiyor = false;
+    alert('KAYDEDİLMEDİ: ' + ((e && e.message) || e) + '\nTekrar deneyin.');
+    goster(r);
+  });
+}
+
+function sifirla() {
+  if (calisiyor) return;
+  ['sayfa', 'ad', 'yazar', 'yil'].forEach(function (id) { $(id).value = ''; });
+  elle = false;
+  $('sonuc').innerHTML = '';
+  bekle('');
+  kapakSifirla();
+  if (sayfaModu) sayfaModuAyarla(false);
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function gecmiseEkle(sonuc, ad, sy) {
+  var d = document.createElement('div');
+  d.className = sonuc.indexOf('MUKERRER') === 0 ? 'gM' : (sonuc === 'BEKLEMEDE' ? 'gT' : 'gY');
+  d.textContent = sonuc + ' · ' + (ad || '') + (sy ? ' · ' + sy + ' s.' : '');
+  var g = $('gecmis');
+  g.insertBefore(d, g.firstChild);
+  while (g.children.length > 5) g.removeChild(g.lastChild);
+}
+
+/**************************************************************
+ * BASLANGIC
+ **************************************************************/
+(function () {
+  try { $('operator').value = localStorage.getItem('operator') || ''; } catch (e) {}
+  $('operator').addEventListener('change', function () {
+    try { localStorage.setItem('operator', this.value.trim()); } catch (e) {}
+  });
+  $('sifirlaKurulum').onclick = function (e) {
+    e.preventDefault();
+    if (!confirm('Bu telefondaki kurulum silinsin mi? Yeniden kurulum linki gerekecek.')) return;
+    try { localStorage.removeItem('mk_ayar'); } catch (x) {}
+    location.reload();
+  };
+
+  ayarYukle();
+  if (!ayar) { $('kurulum').hidden = false; durumYaz('hata', 'kurulmamış'); return; }
+  $('uygulama').hidden = false;
+
+  kameraAc();
+  if (window.Tesseract) isci('tur');
+  else ocrYaz('Okuma modülü yüklenemedi (internet?). Adı elle yazarak devam edebilirsiniz.', 'hata');
+
+  api('giris').then(function (j) {
+    if (j && j.ok) durumYaz('ok', 'bağlı');
+    else durumYaz('hata', (j && j.hata === 'SIFRE') ? 'şifre hatalı' : 'sunucu hatası');
+  }).catch(function () { durumYaz('hata', 'bağlantı yok'); });
+})();
+</script>
+</body>
+</html>
