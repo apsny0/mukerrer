@@ -45,6 +45,9 @@
   .hap{position:absolute;top:8px;right:8px;z-index:5;padding:7px 12px;border-radius:20px;
        border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-weight:700;font-size:13px}
   .hap.acik{background:var(--mor);border-color:var(--mor)}
+  #okuyucu{top:auto;bottom:8px}
+  #okuyucu.acik{background:#1a73e8;border-color:#1a73e8}
+  .BENZER{background:var(--sariBg);border-color:var(--sari);color:var(--sari)}
   #deklansor{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;
              width:72px;height:72px;border-radius:50%;border:5px solid #fff;
              background:rgba(255,255,255,.35);font-size:0}
@@ -129,6 +132,7 @@
     <div class="cerceve" id="cerceve" hidden><span>sayfa numarasını çerçeveye alın</span></div>
     <button id="tekrar" hidden>&#8634; yeniden çek</button>
     <button class="hap" id="arapca">Arapça</button>
+    <button class="hap" id="okuyucu" title="Kapağı kim okusun">Google ✓</button>
     <button id="deklansor" aria-label="Çek">Çek</button>
     <div id="kamMesaj" hidden></div>
   </div>
@@ -297,6 +301,9 @@ function ocrYaz(metin, sinif) { var el = $('ocrDurum'); el.className = sinif || 
  **************************************************************/
 var arapca = false, sayfaModu = false;
 var kapakIs = null, kapakKullanildi = false, elle = false, cekimNo = 0;
+var gIs = null;                                     // Google OCR (sunucu) isi
+var googleAcik = true;
+try { googleAcik = localStorage.getItem('mk_gocr') !== '0'; } catch (e) {}
 var sonSonuc = null, calisiyor = false;
 
 $('deklansor').onclick = function () {
@@ -314,6 +321,18 @@ $('arapca').onclick = function () {
   ocrYaz(arapca ? 'Arapça mod: mükerrer kontrolü yapılmaz, kitap doğrudan eklenir.' : '');
   if (arapca) isci('ara');                       // dil dosyasini simdiden indir
   if (kapakIs && sonKapakKaresi) kapakCek(sonKapakKaresi);   // ayni kapagi yeni dille oku
+};
+
+function okuyucuYaz() {
+  var b = $('okuyucu');
+  b.classList.toggle('acik', googleAcik);
+  b.textContent = googleAcik ? 'Google ✓' : 'Telefon';
+}
+$('okuyucu').onclick = function () {
+  googleAcik = !googleAcik;
+  try { localStorage.setItem('mk_gocr', googleAcik ? '1' : '0'); } catch (e) {}
+  okuyucuYaz();
+  if (kapakIs && sonKapakKaresi) kapakCek(sonKapakKaresi);   // ayni kapagi yeni okuyucuyla oku
 };
 
 function sayfaModuAyarla(acik) {
@@ -341,24 +360,45 @@ function kapakCek(hazirKare) {
   var dil = arapca ? 'ara' : 'tur';
   var benim = ++cekimNo, bas = Date.now();
   kapakKullanildi = false; elle = false;
-  ocrYaz('kapak okunuyor…');
+  var durum = { tel: '…', goo: googleAcik ? '…' : null };
+  function yaz(sinif) {
+    if (benim !== cekimNo) return;
+    ocrYaz('telefon ' + durum.tel + (durum.goo !== null ? '  ·  Google ' + durum.goo : ''), sinif);
+  }
+  yaz();
+
   kapakIs = isci(dil).then(function (w) { return w.recognize(c); }).then(function (sonuc) {
     if (benim !== cekimNo) return null;
     var d = sonuc.data;
     var satirlar = (d.lines || []).map(function (l) {
       return { t: (l.text || '').trim(), h: Math.round(l.bbox.y1 - l.bbox.y0), c: Math.round(l.confidence) };
     }).filter(function (x) { return x.t; });
-    ocrYaz('kapak okundu ✓  (' + ((Date.now() - bas) / 1000).toFixed(1) + ' sn)', 'tamam');
+    durum.tel = '✓ ' + ((Date.now() - bas) / 1000).toFixed(1) + ' sn'; yaz('tamam');
     return { metin: d.text || '', satirlar: satirlar };
   }).catch(function (e) {
-    if (benim === cekimNo) ocrYaz('kapak okunamadı: ' + (e && e.message || e) + ' — adı elle yazabilirsiniz', 'hata');
+    durum.tel = '✗'; yaz();
     return null;
   });
+
+  gIs = null;
+  if (googleAcik) {
+    var resim = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    gIs = api('ocr', { resim: resim, dil: arapca ? 'ar' : 'tr' }).then(function (j) {
+      if (benim !== cekimNo) return null;
+      if (!j || !j.ok) throw new Error((j && j.mesaj) || 'Google OCR hatası');
+      durum.goo = '✓ ' + ((Date.now() - bas) / 1000).toFixed(1) + ' sn'; yaz('tamam');
+      return j.metin || '';
+    }).catch(function (e) {
+      durum.goo = '✗ (' + ((e && e.name === 'AbortError') ? 'zaman aşımı' : ((e && e.message) || e)) + ')';
+      yaz('hata');
+      return null;
+    });
+  }
 }
 
 function kapakSifirla() {
   cekimNo++;
-  kapakIs = null; kapakKullanildi = false; sonKapakKaresi = null;
+  kapakIs = null; gIs = null; kapakKullanildi = false; sonKapakKaresi = null;
   $('dondur').hidden = true; $('dondur').removeAttribute('src');
   $('tekrar').hidden = true;
   ocrYaz(arapca ? 'Arapça mod: mükerrer kontrolü yapılmaz, kitap doğrudan eklenir.' : '');
@@ -482,10 +522,12 @@ function araBas() {
   var is;
   if (kapaktan) {
     bekle('kapak okunuyor…');
-    is = kapakIs.then(function (kv) {
-      if (!kv) throw new Error('Kapak okunamadı. Adı elle yazıp ARA\'ya basın ya da yeniden çekin.');
+    is = Promise.all([kapakIs, gIs || Promise.resolve(null)]).then(function (iki) {
+      var kv = iki[0], gm = iki[1];
+      if (!kv && gm === null) throw new Error('Kapak okunamadı. Adı elle yazıp ARA\'ya basın ya da yeniden çekin.');
       bekle('aranıyor…');
-      return api('kapak', { metin: kv.metin, satirlar: kv.satirlar, sayfa: sayfa, yil: yil, arapca: arapca });
+      return api('kapak', { metin: kv ? kv.metin : '', satirlar: kv ? kv.satirlar : [], gmetin: gm || '',
+                            sayfa: sayfa, yil: yil, arapca: arapca });
     }).then(cevapAl).then(function (r) {
       kapakKullanildi = true;
       $('ad').value = r.ad || '';
@@ -518,6 +560,7 @@ function kacir(s) {
 function goster(r) {
   sonSonuc = r;
   var baslik = { MUKERRER: 'MÜKERRER', YENI: 'YENİ KAYIT', SUPHE: 'ŞÜPHELİ', TEYIT: 'TEYİT GEREKLİ',
+                 BENZER: 'BUNLARDAN BİRİ Mİ?',
                  EKSIK: 'EKSİK', ARAPCA: 'ARAPÇA KİTAP' }[r.durum] || r.durum;
   var h = '<div class="sonuc ' + r.durum + '"><div class="baslik">' + baslik + '</div><div class="icerik">';
 
@@ -528,15 +571,17 @@ function goster(r) {
          (r.yazar ? ' — <span dir="auto">' + kacir(r.yazar) + '</span>' : '') +
          '<br>Mükerrer kontrolü yapılmaz. Ad ve yazarı kontrol edip <b>EKLE</b>\'ye basın.';
   } else {
-    h += '<b>' + kacir(r.ad || r.sorgu) + '</b>' + (r.yazar ? ' — ' + kacir(r.yazar) : '') +
+    h += '<b>' + kacir(r.ad || r.sorgu || '(ad okunamadı)') + '</b>' + (r.yazar ? ' — ' + kacir(r.yazar) : '') +
          ' — ' + r.sayfa + ' s.';
     if (r.katalogEslesme)
       h += '<br>Kapak katalogdaki kayıtla eşleşti (satır ' + r.katalogEslesme.satir + ').';
     if (r.durum === 'MUKERRER') h += '<br>Listede bu eserden <b>' + r.nusha + ' nüsha</b> var.';
     if (r.durum === 'TEYIT') h += '<br>Sayfa bilgisi olmayan kayıtlarda benzer ad bulundu — siz karar verin.';
     if (r.durum === 'SUPHE') h += '<br>Yakın ama kesin değil — kontrol edin.';
+    if (r.durum === 'BENZER') h += '<br>Kapak tam okunmamış olabilir. Katalogda kelimeleri kısmen tutan kayıtlar var — kitap bunlardan biriyse <b>AYIR</b>, değilse <b>YENİ · EKLE</b>.';
     if (r.durum === 'YENI' && r.kaynak === 'FOTO')
       h += '<br><small>Ad ve yazar kapaktan okundu; yanlışsa yukarıda düzeltip tekrar ARA\'ya basın.</small>';
+    if (r.okuyan) h += '<br><small>okuyan: ' + kacir(r.okuyan) + '</small>';
     (r.adaylar || []).forEach(function (a) {
       h += '<div class="aday"><b>' + kacir(a.ad) + '</b><small>' +
            (a.yazar ? kacir(a.yazar) + ' · ' : '') +
@@ -554,6 +599,10 @@ function goster(r) {
       : '<button class="bGri" onclick="sifirla()">VAZGEÇ</button>';
   } else if (r.durum === 'EKSIK') {
     h += '<button class="bGri" onclick="$(\'sonuc\').innerHTML=\'\'">KAPAT</button>';
+  } else if (r.durum === 'BENZER') {
+    h += '<button class="bKirmizi" onclick="kaydet(\'MUKERRER-AYRILDI\')">MÜKERRER · AYIR</button>';
+    h += '<button class="bYesil" onclick="kaydet(\'YENI\')">YENİ · EKLE</button>';
+    h += '<button class="bSari" onclick="kaydet(\'BEKLEMEDE\')">SONRA BAK</button>';
   } else {
     h += '<button class="bKirmizi" onclick="kaydet(\'MUKERRER-AYRILDI\')">MÜKERRER · AYIR</button>';
     h += '<button class="bYesil" onclick="kaydet(\'MUKERRER-EKLENDI\')">YİNE DE EKLE</button>';
@@ -567,7 +616,7 @@ function goster(r) {
 function kaydet(sonuc) {
   if (calisiyor) return;
   var r = sonSonuc || {};
-  var en = (r.adaylar && r.adaylar.length) ? r.adaylar[0] : null;
+  var en = (sonuc !== 'YENI' && r.adaylar && r.adaylar.length) ? r.adaylar[0] : null;
   var veri = {
     operator: $('operator').value.trim(),
     ad: $('ad').value.trim() || r.ad || r.sorgu || '',
@@ -636,6 +685,7 @@ function gecmiseEkle(sonuc, ad, sy) {
   if (!ayar) { $('kurulum').hidden = false; durumYaz('hata', 'kurulmamış'); return; }
   $('uygulama').hidden = false;
 
+  okuyucuYaz();
   kameraAc();
   if (window.Tesseract) isci('tur');
   else ocrYaz('Okuma modülü yüklenemedi (internet?). Adı elle yazarak devam edebilirsiniz.', 'hata');
