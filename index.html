@@ -98,6 +98,18 @@
   .bYesil{background:var(--yesil)} .bKirmizi{background:var(--kirmizi)}
   .bSari{background:var(--sari)}   .bGri{background:#6b6659}
 
+  /* ---- KAPAK SATIRLARI (dokunarak secim) ---- */
+  #satirlar{margin-top:10px;background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:9px}
+  #satirlar .ipucu{font-size:12.5px;color:var(--soluk);margin-bottom:6px;line-height:1.4}
+  #satirlar .ipucu b.a{color:var(--mavi)} #satirlar .ipucu b.y{color:var(--mor)}
+  .sat{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:5px;padding:10px 10px;
+       border:2px solid var(--cizgi);border-radius:9px;background:#fff;color:var(--metin);font-size:16px;line-height:1.3}
+  .sat .et{flex:0 0 54px;font-size:11px;font-weight:800;letter-spacing:.4px;text-align:center;
+           border-radius:5px;padding:3px 0;background:#eee;color:#999}
+  .sat .tx{flex:1;word-break:break-word}
+  .sat.s1{border-color:var(--mavi);background:var(--maviBg)} .sat.s1 .et{background:var(--mavi);color:#fff}
+  .sat.s2{border-color:var(--mor);background:var(--morBg)}   .sat.s2 .et{background:var(--mor);color:#fff}
+
   #gecmis{margin-top:14px}
   #gecmis div{font-size:13px;padding:7px 9px;border-left:3px solid var(--cizgi);
               background:#fff;margin-bottom:5px;border-radius:0 6px 6px 0}
@@ -160,6 +172,7 @@
     </div>
   </div>
 
+  <div id="satirlar" hidden></div>
   <div id="bekle"></div>
   <div id="sonuc"></div>
   <div id="gecmis"></div>
@@ -351,6 +364,8 @@ function kapakCek(hazirKare) {
   var c = hazirKare || (kamHazir ? kare(1600) : null);
   if (!c) return;
   sonKapakKaresi = c;
+  clearTimeout(secimZaman);
+  kapakSat = null; kapakGm = ''; kapakHam = ''; satirlariGoster();
   $('dondur').src = c.toDataURL('image/jpeg', 0.7);
   $('dondur').hidden = false;
   $('tekrar').hidden = false;
@@ -396,8 +411,66 @@ function kapakCek(hazirKare) {
   }
 }
 
+/**************************************************************
+ * KAPAK SATIRLARI: Google'in okudugu satirlar dugme olarak gosterilir.
+ * Dokununca: bos -> AD -> YAZAR -> bos. Ad/yazar kutulari dolar, kisa sure sonra yeniden aranir.
+ **************************************************************/
+var kapakSat = null, kapakGm = '', kapakHam = '', secimZaman = null;
+
+function trBuyuk(c) { return c === 'i' ? 'İ' : (c === 'ı' ? 'I' : c.toUpperCase()); }
+function trKucuk(s) { return s.replace(/I/g, 'ı').replace(/İ/g, 'i').toLowerCase(); }
+/** Tamami buyuk harfli satiri "Tatar Neşriyatının" bicimine cevirir; karisiksa dokunmaz */
+function duzYaz(s) {
+  // Susleme harfli "KuKla" -> "Kukla"
+  s = s.split(' ').map(function (w) {
+    return /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+[A-ZÇĞİÖŞÜ][a-zçğıöşü]+$/.test(w) ? w.charAt(0) + trKucuk(w.substring(1)) : w;
+  }).join(' ');
+  var harf = s.replace(/[^A-Za-zÇĞİÖŞÜÂÎÛçğıöşüâîû]/g, '');
+  if (!harf || harf !== harf.replace(/[a-zçğıöşüâîû]/g, '')) return s;
+  var kucuk = { 've':1, 'ile':1, 'ya':1, 'da':1, 'de':1, 'ki':1, 'veya':1, 'the':1, 'of':1, 'and':1 };
+  return s.split(' ').map(function (W, i) {
+    if (!/[AEIİOÖUÜÂÎÛ]/.test(W)) return W;              // "PKK/KCK", "TBMM" kisaltma kalir
+    var w = trKucuk(W);
+    return (i > 0 && kucuk[w]) ? w : trBuyuk(w.charAt(0)) + w.substring(1);
+  }).join(' ');
+}
+
+function satirlariGoster() {
+  var p = $('satirlar');
+  if (!kapakSat || !kapakSat.length) { p.hidden = true; p.innerHTML = ''; return; }
+  var h = '<div class="ipucu">Kapakta okunanlar. Yanlışsa satıra dokunun: 1. dokunuş <b class="a">AD</b>, ' +
+          '2. dokunuş <b class="y">YAZAR</b>, 3. dokunuş boş.</div>';
+  kapakSat.forEach(function (s, i) {
+    h += '<button class="sat s' + s.s + '" data-i="' + i + '"><span class="et">' +
+         (s.s === 1 ? 'AD' : s.s === 2 ? 'YAZAR' : '—') + '</span><span class="tx" dir="auto">' +
+         kacir(s.t) + '</span></button>';
+  });
+  p.innerHTML = h;
+  p.hidden = false;
+}
+
+$('satirlar').addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.sat');
+  if (!b || !kapakSat) return;
+  var s = kapakSat[+b.getAttribute('data-i')];
+  s.s = (s.s + 1) % 3;
+  satirlariGoster();
+  $('ad').value = kapakSat.filter(function (x) { return x.s === 1; }).map(function (x) { return duzYaz(x.t); }).join(' ');
+  $('yazar').value = kapakSat.filter(function (x) { return x.s === 2; }).map(function (x) { return duzYaz(x.t); }).join(' ');
+  elle = true;
+  $('sonuc').innerHTML = '<div class="sonuc EKSIK"><div class="icerik">Seçim değişti — birazdan aranacak…</div></div>';
+  clearTimeout(secimZaman);
+  secimZaman = setTimeout(function tekrarDene() {
+    if (calisiyor) { secimZaman = setTimeout(tekrarDene, 400); return; }
+    if ($('ad').value.trim()) araBas();
+    else $('sonuc').innerHTML = '<div class="sonuc EKSIK"><div class="icerik">Eser adı için en az bir satıra dokunun.</div></div>';
+  }, 1300);
+});
+
 function kapakSifirla() {
   cekimNo++;
+  clearTimeout(secimZaman);
+  kapakSat = null; kapakGm = ''; kapakHam = ''; satirlariGoster();
   kapakIs = null; gIs = null; kapakKullanildi = false; sonKapakKaresi = null;
   $('dondur').hidden = true; $('dondur').removeAttribute('src');
   $('tekrar').hidden = true;
@@ -524,12 +597,16 @@ function araBas() {
     bekle('kapak okunuyor…');
     is = Promise.all([kapakIs, gIs || Promise.resolve(null)]).then(function (iki) {
       var kv = iki[0], gm = iki[1];
+      kapakGm = gm || '';
       if (!kv && gm === null) throw new Error('Kapak okunamadı. Adı elle yazıp ARA\'ya basın ya da yeniden çekin.');
       bekle('aranıyor…');
       return api('kapak', { metin: kv ? kv.metin : '', satirlar: kv ? kv.satirlar : [], gmetin: gm || '',
                             sayfa: sayfa, yil: yil, arapca: arapca });
     }).then(cevapAl).then(function (r) {
       kapakKullanildi = true;
+      kapakSat = (r.kapakSatirlari || []).map(function (s) { return { t: s.t, s: s.s || 0 }; });
+      kapakHam = r.ham || '';
+      satirlariGoster();
       $('ad').value = r.ad || '';
       $('yazar').value = r.yazar || '';
       if (r.yil && !$('yil').value) $('yil').value = r.yil;
@@ -540,7 +617,8 @@ function araBas() {
                            sorgu: ad, adaylar: [], nusha: 0, ham: 'ARAPCA ELLE', kaynak: 'ELLE' });
   } else {
     bekle('aranıyor…');
-    is = api('araAlan', { ad: ad, yazar: yazar, yil: yil, sayfa: sayfa }).then(cevapAl);
+    is = api('araAlan', { ad: ad, yazar: yazar, yil: yil, sayfa: sayfa, gmetin: kapakSat ? kapakGm : '' })
+           .then(cevapAl);
   }
 
   is.then(function (r) { goster(r); })
@@ -625,7 +703,7 @@ function kaydet(sonuc) {
     sayfa: $('sayfa').value.replace(/\D/g, '') || r.sayfa || '',
     sonuc: sonuc,
     eslesen: en ? (en.ad + ' (satir ' + en.satir + ')') : '',
-    ham: r.ham || ('ELLE: ' + $('ad').value.trim()),
+    ham: r.ham || kapakHam || ('ELLE: ' + $('ad').value.trim()),
     eslesenAd: en ? en.ad : '', eslesenSatir: en ? en.satir : '',
     nusha: r.nusha || 0
   };
